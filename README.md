@@ -1,5 +1,7 @@
 # ERSVR: Enhanced Real-time Video Super Resolution
 
+Maintainer: Lakshay
+
 This repository contains a PyTorch implementation of the ERSVR (Enhanced Real-time Video Super Resolution) network using recurrent multi-branch dilated convolutions, featuring both a teacher model and an optimized student model for real-time deployment.
 
 [Report](docs/SeeSharp%20Intel_Unnati_Report.pdf)
@@ -50,7 +52,7 @@ Choose from three testing interfaces:
 python web_interface.py
 ```
 
-Open <http://localhost:5000> and drag-drop images for instant testing.
+Open <http://localhost:5000> and drag-drop images or videos. The app automatically computes image/video complexity and selects the appropriate model (Teacher for higher complexity, Student for efficiency) before processing.
 
 #### Option B: Command Line Interface
 
@@ -67,7 +69,8 @@ python test_interface.py --frames test_images/circles_sequence/frame_1.png test_
 ```python
 from test_interface import ERSVRTester
 
-tester = ERSVRTester('student_models/student_best.pth')
+# Choose explicitly: 'student' or 'teacher'
+tester = ERSVRTester('student_models/student_best.pth', model_kind='student')
 sr_image = tester.test_single_image('test_images/circles_128x128.png')
 ```
 

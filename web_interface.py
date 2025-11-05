@@ -13,22 +13,29 @@ from flask import Flask, jsonify, render_template, request, send_file
 from PIL import Image
 
 from test_interface import ERSVRTester
+from complexity import recommend_model_by_features, generate_explanation, generate_short_summary
 
 app = Flask(__name__, template_folder="templates")
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100MB max file size for videos
 
-tester = None
+_testers = {"student": None, "teacher": None}
 processing_status = {}
 
 
-def init_model():
-    global tester
-    model_path = "student_models/student_best.pth"
-    if os.path.exists(model_path):
-        tester = ERSVRTester(model_path)
-        print("Model loaded successfully!")
-    else:
-        print(f"Warning: Model file {model_path} not found!")
+def get_tester(model_kind: str):
+    kind = "teacher" if model_kind.lower().startswith("teacher") else "student"
+    if _testers.get(kind) is None:
+        if kind == "teacher":
+            model_path = os.path.join("models", "teacher_models", "ersvr_best.pth")
+        else:
+            model_path = os.path.join("models", "student_models", "student_best.pth")
+        if os.path.exists(model_path):
+            _testers[kind] = ERSVRTester(model_path, model_kind=kind)
+            print(f"{kind.capitalize()} model loaded successfully!")
+        else:
+            print(f"Warning: Model file {model_path} not found!")
+            _testers[kind] = ERSVRTester(model_path, model_kind=kind)
+    return _testers[kind]
 
 
 def image_to_base64(image_array):
@@ -84,7 +91,7 @@ def clear_gpu_memory():
     gc.collect()
 
 
-def process_video_frames(frames, task_id):
+def process_video_frames(frames, task_id, tester):
     """Process video frames with memory-efficient approach"""
     temp_dir = None
     try:
@@ -227,8 +234,7 @@ def index():
 
 @app.route("/upload", methods=["POST"])
 def upload_file():
-    if tester is None:
-        return jsonify({"error": "Model not loaded"}), 500
+    # Model is chosen dynamically via complexity; testers are created on demand
 
     if "file" not in request.files:
         return jsonify({"error": "No file uploaded"}), 400
@@ -267,6 +273,12 @@ def process_image_upload(file):
         temp_path = "temp_input.png"
         cv2.imwrite(temp_path, cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
 
+        # Decide which model to use based on complexity (lux logic)
+        feats, score, model_name, thr = recommend_model_by_features(temp_path, threshold=0.65)
+        explanation = generate_explanation(feats, score, model_name, thr)
+        summary = generate_short_summary(feats, score, model_name, thr)
+        tester = get_tester(model_name)
+
         with torch.no_grad():
             input_frames = tester.load_single_frame_as_triplet(temp_path)
             sr_output = tester.super_resolve(input_frames)
@@ -298,6 +310,10 @@ def process_image_upload(file):
             {
                 "success": True,
                 "type": "image",
+                "selected_model": "teacher" if model_name.startswith("Teacher") else "student",
+                "complexity_score": score,
+                "explanation": explanation,
+                "summary": summary,
                 "input_image": input_b64,
                 "bicubic_image": bicubic_b64,
                 "sr_image": sr_b64,
@@ -327,10 +343,23 @@ def process_video_upload(file):
         if len(frames) == 0:
             return jsonify({"error": "Could not extract frames from video"}), 400
 
+        # Pick a representative frame (middle) and decide model
+        mid_idx = len(frames) // 2
+        rep_frame = frames[mid_idx]
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_img:
+            cv2.imwrite(tmp_img.name, cv2.cvtColor(rep_frame, cv2.COLOR_RGB2BGR))
+            feats, score, model_name, thr = recommend_model_by_features(tmp_img.name, threshold=0.65)
+        try:
+            os.unlink(tmp_img.name)
+        except Exception:
+            pass
+
+        chosen_tester = get_tester(model_name)
+
         task_id = str(int(time.time() * 1000))
 
         # Start processing in background thread
-        thread = threading.Thread(target=process_video_frames, args=(frames, task_id))
+        thread = threading.Thread(target=process_video_frames, args=(frames, task_id, chosen_tester))
         thread.start()
 
         return jsonify(
@@ -340,6 +369,10 @@ def process_video_upload(file):
                 "task_id": task_id,
                 "total_frames": len(frames),
                 "fps": fps,
+                "selected_model": "teacher" if model_name.startswith("Teacher") else "student",
+                "complexity_score": score,
+                "explanation": generate_explanation(feats, score, model_name, thr),
+                "summary": generate_short_summary(feats, score, model_name, thr),
                 "message": "Video processing started (memory-optimized mode)",
             }
         )
@@ -462,10 +495,8 @@ def download_result(result_type):
 
 
 if __name__ == "__main__":
-    print("Initializing ERSVR Web Interface...")
-    init_model()
-    print("\nStarting web server...")
+    print("Starting ERSVR Web Interface with complexity-based model selection...")
     print("Open your browser and go to: http://localhost:5000")
     print("Supports both image and video uploads!")
-    print("Memory-optimized for GPU systems with limited VRAM")
+    print("Auto-selects Teacher vs Student based on content complexity")
     app.run(debug=True, host="0.0.0.0", port=5000)

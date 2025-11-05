@@ -10,22 +10,24 @@
             max-width: 1200px;
             margin: 0 auto;
             padding: 20px;
-            background-color: #f5f5f5;
+            background: linear-gradient(135deg, #0f172a 0%, #111827 100%);
+            color: #e5e7eb;
         }
         .header {
             text-align: center;
             margin-bottom: 30px;
-            background: white;
+            background: rgba(17,24,39,0.75);
             padding: 20px;
             border-radius: 10px;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+            backdrop-filter: blur(6px);
         }
         .upload-section {
-            background: white;
+            background: rgba(17,24,39,0.65);
             padding: 20px;
             border-radius: 10px;
             margin-bottom: 20px;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.25);
         }
         .upload-area {
             border: 2px dashed #ccc;
@@ -34,17 +36,19 @@
             text-align: center;
             margin-bottom: 20px;
             transition: border-color 0.3s;
+            background: rgba(31,41,55,0.5);
+            color: #e5e7eb;
         }
         .upload-area:hover {
-            border-color: #007bff;
+            border-color: #60a5fa;
         }
         .upload-area.dragover {
-            border-color: #007bff;
-            background-color: #f0f8ff;
+            border-color: #60a5fa;
+            background-color: rgba(59,130,246,0.15);
         }
         .btn {
-            background-color: #007bff;
-            color: white;
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            color: #fff;
             padding: 10px 20px;
             border: none;
             border-radius: 5px;
@@ -53,7 +57,7 @@
             margin: 5px;
         }
         .btn:hover {
-            background-color: #0056b3;
+            filter: brightness(1.05);
         }
         .btn:disabled {
             background-color: #6c757d;
@@ -66,11 +70,11 @@
             background-color: #218838;
         }
         .results {
-            background: white;
+            background: rgba(17,24,39,0.65);
             padding: 20px;
             border-radius: 10px;
             margin-top: 20px;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.25);
         }
         .result-grid {
             display: grid;
@@ -87,10 +91,11 @@
             box-shadow: 0 2px 5px rgba(0,0,0,0.1);
         }
         .metrics {
-            background: #e9ecef;
+            background: rgba(31,41,55,0.55);
             padding: 15px;
             border-radius: 5px;
             margin-top: 15px;
+            color: #e5e7eb;
         }
         .loading {
             display: none;
@@ -120,18 +125,29 @@
             transition: width 0.5s ease;
         }
         .error {
-            color: #dc3545;
-            background: #f8d7da;
+            color: #fecaca;
+            background: rgba(239,68,68,0.15);
             padding: 10px;
             border-radius: 5px;
             margin-top: 10px;
         }
         .success {
-            color: #155724;
-            background: #d4edda;
+            color: #bbf7d0;
+            background: rgba(34,197,94,0.15);
             padding: 10px;
             border-radius: 5px;
             margin-top: 10px;
+        }
+        .summary-card {
+            background: radial-gradient(1200px 400px at 10% 10%, rgba(59,130,246,0.25), transparent),
+                        radial-gradient(1200px 400px at 90% 10%, rgba(34,197,94,0.2), transparent),
+                        rgba(31,41,55,0.6);
+            border: 1px solid rgba(148,163,184,0.2);
+            color: #e5e7eb;
+            padding: 16px;
+            border-radius: 8px;
+            margin-top: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.25);
         }
         .spinner {
             border: 4px solid #f3f3f3;
@@ -194,6 +210,7 @@
     <div class="results" id="results" style="display: none;">
         <h2 id="resultsTitle">Super Resolution Results</h2>
         <div class="metrics" id="metrics"></div>
+        <div class="metrics" id="modelSelection" style="margin-top:10px;"></div>
         <div class="result-grid" id="resultGrid"></div>
         <div class="video-controls" id="videoControls" style="display: none;">
             <button class="btn success" id="downloadBtn" onclick="downloadVideo()">
@@ -376,6 +393,18 @@
                 </div>
             `;
 
+            // Display model selection and complexity
+            const modelBadge = data.selected_model === 'teacher' ? '<span class="badge" style="background:#6c63ff;color:#fff;padding:2px 8px;border-radius:4px;">Teacher</span>' : '<span class="badge" style="background:#2ecc71;color:#fff;padding:2px 8px;border-radius:4px;">Student</span>';
+            modelSelection.innerHTML = `
+                <h3>Model Selection</h3>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;">
+                    <div><strong>Selected Model:</strong> ${modelBadge}</div>
+                    <div><strong>Complexity Score:</strong> ${typeof data.complexity_score === 'number' ? data.complexity_score.toFixed(3) : 'N/A'}</div>
+                </div>
+                ${data.summary ? `<div class=\"summary-card\">${data.summary}</div>` : ''}
+                ${data.explanation ? `<div style=\"margin-top:8px;font-size:13px;color:#cbd5e1;\"><em>${data.explanation}</em></div>` : ''}
+            `;
+
             // Display images
             resultGrid.innerHTML = `
                 <div class="result-item">
@@ -408,6 +437,18 @@
                     <div><strong>Status:</strong> Completed</div>
                 </div>
                 <div class="success">${data.message}</div>
+            `;
+
+            // Display model selection and complexity
+            const modelBadge = data.selected_model === 'teacher' ? '<span class="badge" style="background:#6c63ff;color:#fff;padding:2px 8px;border-radius:4px;">Teacher</span>' : '<span class="badge" style="background:#2ecc71;color:#fff;padding:2px 8px;border-radius:4px;">Student</span>';
+            modelSelection.innerHTML = `
+                <h3>Model Selection</h3>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;">
+                    <div><strong>Selected Model:</strong> ${modelBadge}</div>
+                    <div><strong>Complexity Score:</strong> ${typeof data.complexity_score === 'number' ? data.complexity_score.toFixed(3) : 'N/A'}</div>
+                </div>
+                ${data.summary ? `<div class=\"summary-card\">${data.summary}</div>` : ''}
+                ${data.explanation ? `<div style=\"margin-top:8px;font-size:13px;color:#cbd5e1;\"><em>${data.explanation}</em></div>` : ''}
             `;
 
             // Display sample frames

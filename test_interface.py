@@ -9,21 +9,28 @@ import numpy as np
 import torch
 
 from ersvr.models.student import StudentSRNet
+from ersvr.models.ersvr import ERSVR
 
 sys.path.append("ersvr")
 
 
 class ERSVRTester:
-    def __init__(self, model_path, device=None):
+    def __init__(self, model_path, device=None, model_kind: str = "student"):
         self.device = (
             device if device else ("cuda" if torch.cuda.is_available() else "cpu")
         )
         print(f"Using device: {self.device}")
 
+        self.model_kind = model_kind.lower().strip()
         self.model = self.load_model(model_path)
 
     def load_model(self, model_path):
-        model = StudentSRNet(scale_factor=4).to(self.device)
+        if self.model_kind == "teacher":
+            arch = ERSVR
+        else:
+            arch = StudentSRNet
+
+        model = arch(scale_factor=4).to(self.device)
 
         if os.path.exists(model_path):
             print(f"Loading model from: {model_path}")
@@ -43,7 +50,7 @@ class ERSVRTester:
                 return None
         else:
             print(f"Warning: Model file {model_path} not found!")
-            model = StudentSRNet(scale_factor=4).to(self.device)
+            model = arch(scale_factor=4).to(self.device)
 
         model.eval()
         return model
